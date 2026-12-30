@@ -1,0 +1,2 @@
+# Animated-Robot-Eyes-Using-Arduino-UNO-Dual-MAX7219-LED-Matrix
+This project features a pair of animated robotic eyes built using two 8×8 MAX7219 LED Dot Matrix Displays and an Arduino UNO.  The two LED matrices work together to display different animations, creating expressive and interactive robot eyes. The animations are programmed using Arduino C++ without using any external LED Matrix library.
