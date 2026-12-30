@@ -1,0 +1,1399 @@
+#include <Arduino.h>
+
+// =====================================================
+// DUAL MAX7219 - ARDUINO UNO
+// TOTAL 16 ANIMATIONS
+// WITHOUT MATRIX LIBRARY
+// =====================================================
+
+#define DIN_PIN 12
+#define CLK_PIN 11
+#define CS_PIN  10
+
+#define NUM_DEVICES 2
+
+byte buf[8];
+
+const unsigned long PAUSE_TIME = 800;
+
+// =====================================================
+// MAX7219 COMMUNICATION
+// =====================================================
+
+void sendByte(byte data) {
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(CLK_PIN, LOW);
+    digitalWrite(DIN_PIN, (data >> i) & 1);
+    digitalWrite(CLK_PIN, HIGH);
+  }
+}
+
+void sendCommand(byte reg, byte value) {
+  digitalWrite(CS_PIN, LOW);
+
+  for (int d = 0; d < NUM_DEVICES; d++) {
+    sendByte(reg);
+    sendByte(value);
+  }
+
+  digitalWrite(CS_PIN, HIGH);
+}
+
+void render() {
+  for (int r = 0; r < 8; r++) {
+    sendCommand(r + 1, buf[r]);
+  }
+}
+
+void clearAll() {
+  for (int r = 0; r < 8; r++) {
+    buf[r] = 0;
+  }
+  render();
+}
+
+void showPattern(const byte *p) {
+  for (int r = 0; r < 8; r++) {
+    buf[r] = p[r];
+  }
+  render();
+}
+
+void setPixel(int r, int c, bool on) {
+  if (r < 0 || r >= 8 || c < 0 || c >= 8) return;
+
+  if (on) {
+    buf[r] |= (1 << (7 - c));
+  } else {
+    buf[r] &= ~(1 << (7 - c));
+  }
+}
+
+// =====================================================
+// ANIMATION 1 - OPEN EYE
+// =====================================================
+
+const byte openEye[8] = {
+  B00111100,B01111110,B11100111,B11000011,
+  B11000011,B11100111,B01111110,B00111100
+};
+
+void animEye() {
+  showPattern(openEye);
+  delay(2500);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 2 - EXPANDING CIRCLE
+// =====================================================
+
+const byte expand1[8] = {
+  B00000000,B00000000,B00000000,B00011000,
+  B00011000,B00000000,B00000000,B00000000
+};
+
+const byte expand2[8] = {
+  B00000000,B00000000,B00111100,B00100100,
+  B00100100,B00111100,B00000000,B00000000
+};
+
+const byte expand3[8] = {
+  B00000000,B00111100,B01000010,B01000010,
+  B01000010,B01000010,B00111100,B00000000
+};
+
+const byte ringShape[8] = {
+  B00111100,B01000010,B10000001,B10000001,
+  B10000001,B10000001,B01000010,B00111100
+};
+
+void animExpand() {
+  showPattern(expand1); delay(450);
+  showPattern(expand2); delay(450);
+  showPattern(expand3); delay(450);
+  showPattern(ringShape); delay(450);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 3 - CONCENTRIC RINGS
+// =====================================================
+
+const byte layers[4][8] = {
+  {
+    B00111100,B01000010,B10000001,B10000001,
+    B10000001,B10000001,B01000010,B00111100
+  },
+  {
+    B00000000,B00111100,B01000010,B01000010,
+    B01000010,B01000010,B00111100,B00000000
+  },
+  {
+    B00000000,B00000000,B00111100,B00100100,
+    B00100100,B00111100,B00000000,B00000000
+  },
+  {
+    B00000000,B00000000,B00000000,B00011000,
+    B00011000,B00000000,B00000000,B00000000
+  }
+};
+
+void animLayers() {
+  clearAll();
+
+  for (int k = 0; k < 4; k++) {
+    for (int r = 0; r < 8; r++) {
+      buf[r] |= layers[k][r];
+    }
+    render();
+    delay(400);
+  }
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 4 & 5 - ROTATING RINGS
+// =====================================================
+
+const byte rings[4][20][2] = {
+  {
+    {0,2},{0,3},{0,4},{0,5},{1,6},
+    {2,7},{3,7},{4,7},{5,7},{6,6},
+    {7,5},{7,4},{7,3},{7,2},{6,1},
+    {5,0},{4,0},{3,0},{2,0},{1,1}
+  },
+  {
+    {1,2},{1,3},{1,4},{1,5},
+    {2,6},{3,6},{4,6},{5,6},
+    {6,5},{6,4},{6,3},{6,2},
+    {5,1},{4,1},{3,1},{2,1}
+  },
+  {
+    {2,2},{2,3},{2,4},{2,5},
+    {3,5},{4,5},{5,5},{5,4},
+    {5,3},{5,2},{4,2},{3,2}
+  },
+  {
+    {3,3},{3,4},{4,4},{4,3}
+  }
+};
+
+const int counts[4] = {20,16,12,4};
+
+void rotateRings(bool on, bool outerFirst, unsigned long speed) {
+  for (int n = 0; n < 4; n++) {
+    int k = outerFirst ? n : (3 - n);
+
+    for (int i = 0; i < counts[k]; i++) {
+      setPixel(rings[k][i][0], rings[k][i][1], on);
+      render();
+      delay(speed);
+    }
+  }
+}
+
+void animRotateOuterIn() {
+  clearAll();
+  rotateRings(true, true, 100);
+  delay(PAUSE_TIME);
+  rotateRings(false, true, 100);
+  clearAll();
+}
+
+void animRotateCenterOut() {
+  clearAll();
+  rotateRings(true, false, 250);
+  delay(PAUSE_TIME);
+  rotateRings(false, false, 250);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 6 - HEART
+// =====================================================
+
+const byte heartSmall[8] = {
+  B00000000,B00000000,B00000000,B00011000,
+  B00111100,B00011000,B00000000,B00000000
+};
+
+const byte heartMedium[8] = {
+  B00000000,B00100100,B01111110,B01111110,
+  B00111100,B00011000,B00000000,B00000000
+};
+
+const byte heartLarge[8] = {
+  B01100110,B11111111,B11111111,B11111111,
+  B01111110,B00111100,B00011000,B00000000
+};
+
+void animHeart() {
+  showPattern(heartSmall); delay(250);
+  showPattern(heartMedium); delay(250);
+  showPattern(heartLarge); delay(250);
+  showPattern(heartMedium); delay(250);
+  showPattern(heartSmall); delay(250);
+  clearAll(); delay(250);
+  showPattern(heartMedium); delay(250);
+  showPattern(heartLarge); delay(250);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 7 - HEART PULSE
+// =====================================================
+
+void animHeartPulse() {
+  showPattern(heartLarge); delay(300);
+  showPattern(heartMedium); delay(200);
+  showPattern(heartLarge); delay(300);
+  showPattern(heartMedium); delay(200);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 8 - STAR TWINKLE
+// =====================================================
+
+const byte starPattern[8] = {
+  B00011000,B00011000,B10011001,B01111110,
+  B01111110,B10011001,B00011000,B00011000
+};
+
+const byte starSmall[8] = {
+  B00000000,B00000000,B00011000,B00011000,
+  B00011000,B00000000,B00000000,B00000000
+};
+
+void animStar() {
+  for (int i = 0; i < 4; i++) {
+    showPattern(starPattern); delay(250);
+    showPattern(starSmall); delay(250);
+    clearAll(); delay(150);
+  }
+}
+
+// =====================================================
+// ANIMATION 9 - DIAMOND
+// =====================================================
+
+const byte diamond1[8] = {
+  B00000000,B00000000,B00011000,B00100100,
+  B00011000,B00000000,B00000000,B00000000
+};
+
+const byte diamond2[8] = {
+  B00000000,B00011000,B00100100,B01000010,
+  B00100100,B00011000,B00000000,B00000000
+};
+
+const byte diamond3[8] = {
+  B00011000,B00100100,B01000010,B10000001,
+  B01000010,B00100100,B00011000,B00000000
+};
+
+void animDiamond() {
+  showPattern(diamond1); delay(300);
+  showPattern(diamond2); delay(300);
+  showPattern(diamond3); delay(300);
+  showPattern(diamond2); delay(300);
+  showPattern(diamond1); delay(300);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 10 - CROSS
+// =====================================================
+
+const byte cross1[8] = {
+  B00011000,B00011000,B00011000,B11111111,
+  B11111111,B00011000,B00011000,B00011000
+};
+
+const byte cross2[8] = {
+  B10000001,B01000010,B00100100,B00011000,
+  B00011000,B00100100,B01000010,B10000001
+};
+
+void animCross() {
+  for (int i = 0; i < 4; i++) {
+    showPattern(cross1); delay(300);
+    showPattern(cross2); delay(300);
+  }
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 11 - LOADING BAR
+// =====================================================
+
+const byte loadingFrames[5][8] = {
+  {
+    B10000000,B10000000,B10000000,B10000000,
+    B10000000,B10000000,B10000000,B10000000
+  },
+  {
+    B11000000,B11000000,B11000000,B11000000,
+    B11000000,B11000000,B11000000,B11000000
+  },
+  {
+    B11110000,B11110000,B11110000,B11110000,
+    B11110000,B11110000,B11110000,B11110000
+  },
+  {
+    B11111100,B11111100,B11111100,B11111100,
+    B11111100,B11111100,B11111100,B11111100
+  },
+  {
+    B11111111,B11111111,B11111111,B11111111,
+    B11111111,B11111111,B11111111,B11111111
+  }
+};
+
+void animLoading() {
+  for (int i = 0; i < 5; i++) {
+    showPattern(loadingFrames[i]);
+    delay(300);
+  }
+
+  clearAll();
+  delay(300);
+
+  for (int i = 3; i >= 0; i--) {
+    showPattern(loadingFrames[i]);
+    delay(200);
+  }
+
+  clearAll();
+}
+
+// =====================================================
+// BLOCK FIELD
+// =====================================================
+
+byte blockField[8];
+
+void clearBlockField() {
+  for (int r = 0; r < 8; r++) {
+    blockField[r] = 0;
+  }
+}
+
+void drawBlockField() {
+  for (int r = 0; r < 8; r++) {
+    buf[r] = blockField[r];
+  }
+  render();
+}
+
+// =====================================================
+// ANIMATION 12 - ZIGZAG BLOCK STACKING
+// =====================================================
+
+void animBottomStack() {
+  clearBlockField();
+
+  for (int row = 7; row >= 0; row--) {
+    if (row % 2 == 1) {
+      for (int col = 0; col < 8; col++) {
+        blockField[row] |= (1 << (7 - col));
+        drawBlockField();
+        delay(100);
+      }
+    } else {
+      for (int col = 7; col >= 0; col--) {
+        blockField[row] |= (1 << (7 - col));
+        drawBlockField();
+        delay(100);
+      }
+    }
+  }
+
+  delay(1000);
+
+  for (int row = 0; row < 8; row++) {
+    if (row % 2 == 0) {
+      for (int col = 0; col < 8; col++) {
+        blockField[row] &= ~(1 << (7 - col));
+        drawBlockField();
+        delay(100);
+      }
+    } else {
+      for (int col = 7; col >= 0; col--) {
+        blockField[row] &= ~(1 << (7 - col));
+        drawBlockField();
+        delay(100);
+      }
+    }
+  }
+
+  clearBlockField();
+  drawBlockField();
+}
+
+// =====================================================
+// ANIMATION 13 - FULL BLOCK FILL & CLEAR
+// =====================================================
+
+void animBlockFill() {
+  clearBlockField();
+
+  for (int col = 0; col < 8; col++) {
+    for (int row = 0; row < 8; row++) {
+      blockField[row] |= (1 << (7 - col));
+    }
+    drawBlockField();
+    delay(200);
+  }
+
+  delay(700);
+
+  for (int col = 0; col < 8; col++) {
+    for (int row = 0; row < 8; row++) {
+      blockField[row] &= ~(1 << (7 - col));
+    }
+    drawBlockField();
+    delay(200);
+  }
+
+  clearBlockField();
+  drawBlockField();
+}
+
+// =====================================================
+// ANIMATION 14 - SINGLE DROP GAME
+// =====================================================
+
+byte dropField[8];
+
+void animDropGame() {
+  for (int r = 0; r < 8; r++) {
+    dropField[r] = 0;
+  }
+
+  for (int drop = 0; drop < 64; drop++) {
+    byte available[8];
+    int count = 0;
+
+    for (int col = 0; col < 8; col++) {
+      if (!(dropField[0] & (1 << (7 - col)))) {
+        available[count++] = col;
+      }
+    }
+
+    if (count == 0) break;
+
+    int col = available[random(count)];
+    int landingRow = 7;
+
+    while (landingRow > 0 &&
+           (dropField[landingRow] & (1 << (7 - col)))) {
+      landingRow--;
+    }
+
+    for (int row = 0; row <= landingRow; row++) {
+      for (int r = 0; r < 8; r++) {
+        buf[r] = dropField[r];
+      }
+
+      buf[row] |= (1 << (7 - col));
+      render();
+      delay(90);
+    }
+
+    dropField[landingRow] |= (1 << (7 - col));
+
+    for (int r = 0; r < 8; r++) {
+      buf[r] = dropField[r];
+    }
+
+    render();
+    delay(100);
+  }
+
+  delay(2000);
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 15 - SNAKE GAME
+// =====================================================
+
+struct SnakePoint {
+  byte x;
+  byte y;
+};
+
+SnakePoint snake[64];
+
+int snakeLength;
+int foodX, foodY;
+int snakeDX, snakeDY;
+
+const int TARGET_FOOD = 10;
+
+bool snakeOccupied(int x, int y, int length) {
+  for (int i = 0; i < length; i++) {
+    if (snake[i].x == x && snake[i].y == y) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void generateFood() {
+  if (snakeLength >= 64) return;
+
+  do {
+    foodX = random(0, 8);
+    foodY = random(0, 8);
+  } while (snakeOccupied(foodX, foodY, snakeLength));
+}
+
+void drawSnake() {
+  for (int r = 0; r < 8; r++) {
+    buf[r] = 0;
+  }
+
+  setPixel(foodY, foodX, true);
+
+  for (int i = 0; i < snakeLength; i++) {
+    setPixel(snake[i].y, snake[i].x, true);
+  }
+
+  render();
+}
+
+bool validMove(int nx, int ny, bool eating) {
+  if (nx < 0 || nx > 7 || ny < 0 || ny > 7) {
+    return false;
+  }
+
+  int checkLength = eating ? snakeLength : snakeLength - 1;
+
+  for (int i = 0; i < checkLength; i++) {
+    if (snake[i].x == nx && snake[i].y == ny) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool chooseDirection() {
+  int dx[3] = {snakeDX, -snakeDY, snakeDY};
+  int dy[3] = {snakeDY, snakeDX, -snakeDX};
+
+  int bestDirection = -1;
+  int bestDistance = 1000;
+
+  for (int i = 0; i < 3; i++) {
+    int nx = snake[0].x + dx[i];
+    int ny = snake[0].y + dy[i];
+
+    bool eating = (nx == foodX && ny == foodY);
+
+    if (!validMove(nx, ny, eating)) continue;
+
+    int distance = abs(foodX - nx) + abs(foodY - ny);
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestDirection = i;
+    }
+  }
+
+  if (bestDirection == -1) return false;
+
+  snakeDX = dx[bestDirection];
+  snakeDY = dy[bestDirection];
+
+  return true;
+}
+
+void animSnakeGame() {
+  snakeLength = 3;
+
+  snake[0] = {3, 3};
+  snake[1] = {2, 3};
+  snake[2] = {1, 3};
+
+  snakeDX = 1;
+  snakeDY = 0;
+
+  int foodEaten = 0;
+
+  generateFood();
+  drawSnake();
+  delay(500);
+
+  while (foodEaten < TARGET_FOOD) {
+    if (!chooseDirection()) {
+      snakeLength = 3;
+      snake[0] = {3, 3};
+      snake[1] = {2, 3};
+      snake[2] = {1, 3};
+      snakeDX = 1;
+      snakeDY = 0;
+
+      generateFood();
+      drawSnake();
+      delay(500);
+      continue;
+    }
+
+    int nx = snake[0].x + snakeDX;
+    int ny = snake[0].y + snakeDY;
+
+    bool eating = (nx == foodX && ny == foodY);
+
+    if (!validMove(nx, ny, eating)) continue;
+
+    if (eating) {
+      snakeLength++;
+      foodEaten++;
+    }
+
+    for (int i = snakeLength - 1; i > 0; i--) {
+      snake[i] = snake[i - 1];
+    }
+
+    snake[0].x = nx;
+    snake[0].y = ny;
+
+    if (eating && foodEaten < TARGET_FOOD) {
+      generateFood();
+    }
+
+    drawSnake();
+    delay(350);
+  }
+
+  for (int i = 0; i < 3; i++) {
+    for (int r = 0; r < 8; r++) {
+      buf[r] = 255;
+    }
+    render();
+    delay(300);
+    clearAll();
+    delay(300);
+  }
+
+  clearAll();
+}
+
+// =====================================================
+// ANIMATION 16 - NO GAP MULTI BLOCK DROP
+// =====================================================
+
+byte multiField[8];
+
+const byte blockShapes[5][4][2] = {
+  {{0,0},{1,0},{0,0},{0,0}}, // 2 vertical
+  {{0,0},{0,1},{0,0},{0,0}}, // 2 horizontal
+  {{0,0},{1,0},{1,1},{0,0}}, // 3 L
+  {{0,0},{1,0},{2,0},{0,0}}, // 3 vertical
+  {{0,0},{0,1},{1,0},{1,1}}  // 4 square
+};
+
+const byte blockSizes[5] = {2,2,3,3,4};
+
+// =====================================================
+// CHECK BLOCK POSITION
+// =====================================================
+
+bool canPlaceBlock(int shape, int x, int y) {
+  for (int i = 0; i < blockSizes[shape]; i++) {
+    int bx = x + blockShapes[shape][i][1];
+    int by = y + blockShapes[shape][i][0];
+
+    if (bx < 0 || bx >= 8 || by >= 8) {
+      return false;
+    }
+
+    if (by >= 0 &&
+        (multiField[by] & (1 << (7 - bx)))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// =====================================================
+// DRAW FIELD
+// =====================================================
+
+void drawMultiField() {
+  for (int r = 0; r < 8; r++) {
+    buf[r] = multiField[r];
+  }
+  render();
+}
+
+// =====================================================
+// DRAW FALLING BLOCK
+// =====================================================
+
+void drawMultiBlock(int shape, int x, int y) {
+  for (int r = 0; r < 8; r++) {
+    buf[r] = multiField[r];
+  }
+
+  for (int i = 0; i < blockSizes[shape]; i++) {
+    int bx = x + blockShapes[shape][i][1];
+    int by = y + blockShapes[shape][i][0];
+
+    if (bx >= 0 && bx < 8 && by >= 0 && by < 8) {
+      buf[by] |= (1 << (7 - bx));
+    }
+  }
+
+  render();
+}
+
+// =====================================================
+// SAVE BLOCK
+// =====================================================
+
+void saveMultiBlock(int shape, int x, int y) {
+  for (int i = 0; i < blockSizes[shape]; i++) {
+    int bx = x + blockShapes[shape][i][1];
+    int by = y + blockShapes[shape][i][0];
+
+    if (bx >= 0 && bx < 8 && by >= 0 && by < 8) {
+      multiField[by] |= (1 << (7 - bx));
+    }
+  }
+}
+
+// =====================================================
+// FILL EMPTY SPACES - COLUMN COMPACTION
+// =====================================================
+
+void fillNoGaps() {
+  for (int col = 0; col < 8; col++) {
+    int emptyCount = 0;
+
+    for (int row = 7; row >= 0; row--) {
+      if (!(multiField[row] & (1 << (7 - col)))) {
+        emptyCount++;
+      }
+    }
+
+    for (int row = 7; row >= 0; row--) {
+      if (row >= emptyCount) {
+        multiField[row] |= (1 << (7 - col));
+      } else {
+        multiField[row] &= ~(1 << (7 - col));
+      }
+    }
+  }
+
+  drawMultiField();
+}
+
+// =====================================================
+
+ // =====================================================
+// INDIVIDUAL MAX7219 DISPLAY CONTROL
+// DISPLAY 0 = FIRST / NEAR MODULE
+// DISPLAY 1 = SECOND / FAR MODULE
+// =====================================================
+
+void sendCommandOne(byte display, byte reg, byte value) {
+
+  digitalWrite(CS_PIN, LOW);
+
+  // Far module receives first pair
+  for (int d = 1; d >= 0; d--) {
+
+    if (d == display) {
+      sendByte(reg);
+      sendByte(value);
+    } else {
+      sendByte(0x00);  // NOP
+      sendByte(0x00);
+    }
+  }
+
+  digitalWrite(CS_PIN, HIGH);
+}
+
+// =====================================================
+// RENDER ONE DISPLAY
+// =====================================================
+
+void renderOne(byte display, byte pattern[8]) {
+
+  for (int r = 0; r < 8; r++) {
+    sendCommandOne(display, r + 1, pattern[r]);
+  }
+}
+
+// =====================================================
+// CLEAR ONE DISPLAY
+// =====================================================
+
+void clearOne(byte display) {
+
+  byte blank[8] = {0,0,0,0,0,0,0,0};
+
+  renderOne(display, blank);
+}
+
+// =====================================================
+// ANIMATION 17 - DATA TRANSFER
+// FIRST DISPLAY TO SECOND DISPLAY
+// =====================================================
+
+
+
+// =====================================================
+// ANIMATION 18 - HEART TO HEART DOT TRANSFER
+// DONO HEARTS VISIBLE + DOT TRAVELS BETWEEN THEM
+// =====================================================
+
+void drawHeartTransferFrame(int dotX, bool leftPulse, bool rightPulse) {
+  byte left[8];
+  byte right[8];
+
+  // Base heart patterns
+  const byte *leftHeart = leftPulse ? heartLarge : heartMedium;
+  const byte *rightHeart = rightPulse ? heartLarge : heartMedium;
+
+  for (int r = 0; r < 8; r++) {
+    left[r] = leftHeart[r];
+    right[r] = rightHeart[r];
+  }
+
+  // Travelling dot on bottom connecting row.
+  // Row 7 is kept clear in the heart pattern so the dot remains visible.
+  if (dotX >= 0 && dotX < 8) {
+    left[7] |= (1 << (7 - dotX));
+  } else if (dotX >= 8 && dotX < 16) {
+    right[7] |= (1 << (7 - (dotX - 8)));
+  }
+
+  renderOne(0, left);
+  renderOne(1, right);
+}
+
+void animHeartToHeart() {
+  // First show both hearts together
+  drawHeartTransferFrame(-1, true, true);
+  delay(500);
+
+  // Dot travels from first heart to second heart
+  for (int x = 0; x < 16; x++) {
+    bool sourcePulse = (x < 8 && (x % 3 == 0));
+    bool targetPulse = (x >= 8 && (x % 3 == 0));
+    drawHeartTransferFrame(x, sourcePulse, targetPulse);
+    delay(130);
+  }
+
+  // Receiving heart pulses
+  for (int i = 0; i < 3; i++) {
+    drawHeartTransferFrame(-1, false, true);
+    delay(180);
+    drawHeartTransferFrame(-1, true, true);
+    delay(180);
+  }
+
+  // Dot returns from second heart to first heart
+  for (int x = 15; x >= 0; x--) {
+    bool sourcePulse = (x >= 8 && (x % 3 == 0));
+    bool targetPulse = (x < 8 && (x % 3 == 0));
+    drawHeartTransferFrame(x, sourcePulse, targetPulse);
+    delay(130);
+  }
+
+  // First heart pulses after receiving the dot
+  for (int i = 0; i < 3; i++) {
+    drawHeartTransferFrame(-1, true, false);
+    delay(180);
+    drawHeartTransferFrame(-1, true, true);
+    delay(180);
+  }
+
+  drawHeartTransferFrame(-1, true, true);
+  delay(700);
+  clearAll();
+}
+
+// ANIMATION 16 - MULTI BLOCK DROP
+// =====================================================
+
+void animMultiDropGame() {
+  for (int r = 0; r < 8; r++) {
+    multiField[r] = 0;
+  }
+
+  drawMultiField();
+
+  int safetyCount = 0;
+
+  while (multiField[0] != 255 && safetyCount < 100) {
+
+    int shape = random(0, 5);
+
+    int blockWidth = 1;
+
+    for (int i = 0; i < blockSizes[shape]; i++) {
+      int w = blockShapes[shape][i][1] + 1;
+      if (w > blockWidth) blockWidth = w;
+    }
+
+    int x = random(0, 9 - blockWidth);
+    int y = -3;
+
+    if (!canPlaceBlock(shape, x, y)) {
+      safetyCount++;
+      continue;
+    }
+
+    // BLOCK FALLING
+
+    while (canPlaceBlock(shape, x, y + 1)) {
+      drawMultiBlock(shape, x, y);
+      delay(100);
+      y++;
+    }
+
+    // BLOCK SETTLE
+
+    saveMultiBlock(shape, x, y);
+    drawMultiField();
+    delay(120);
+
+    // COMPACT EMPTY COLUMN SPACES
+
+    fillNoGaps();
+
+    safetyCount++;
+  }
+
+  // COMPLETE FULL MATRIX
+
+  for (int r = 0; r < 8; r++) {
+    multiField[r] = 255;
+  }
+
+  drawMultiField();
+  delay(2000);
+
+  clearAll();
+}
+
+
+// =====================================================
+// 16x8 CANVAS HELPERS FOR ANIMATIONS 19 TO 30
+// DISPLAY 0 = LEFT, DISPLAY 1 = RIGHT
+// =====================================================
+
+byte canvasLeft[8];
+byte canvasRight[8];
+
+void clearCanvas16() {
+  for (int r = 0; r < 8; r++) {
+    canvasLeft[r] = 0;
+    canvasRight[r] = 0;
+  }
+}
+
+void setCanvasPixel(int x, int y, bool on) {
+  if (x < 0 || x >= 16 || y < 0 || y >= 8) return;
+
+  if (x < 8) {
+    if (on) canvasLeft[y] |= (1 << (7 - x));
+    else    canvasLeft[y] &= ~(1 << (7 - x));
+  } else {
+    int rx = x - 8;
+    if (on) canvasRight[y] |= (1 << (7 - rx));
+    else    canvasRight[y] &= ~(1 << (7 - rx));
+  }
+}
+
+void drawCanvas16() {
+  renderOne(0, canvasLeft);
+  renderOne(1, canvasRight);
+}
+
+void clearCanvasDisplay() {
+  clearCanvas16();
+  drawCanvas16();
+}
+
+// =====================================================
+// ANIMATION 19 - 16x8 WAVE FLOW
+// =====================================================
+
+void animWaveFlow() {
+  for (int phase = 0; phase < 32; phase++) {
+    clearCanvas16();
+
+    for (int x = 0; x < 16; x++) {
+      int y = 3 + (int)(2.0 * sin((x + phase) * 0.55));
+      setCanvasPixel(x, y, true);
+      if (y > 0) setCanvasPixel(x, y - 1, true);
+    }
+
+    drawCanvas16();
+    delay(90);
+  }
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 20 - BOUNCING BALL ACROSS BOTH DISPLAYS
+// =====================================================
+
+
+
+// =====================================================
+// ANIMATION 21 - COMET / METEOR FLIGHT
+// =====================================================
+
+void animComet16() {
+  for (int x = -4; x < 20; x++) {
+    clearCanvas16();
+
+    for (int tail = 0; tail < 5; tail++) {
+      int px = x - tail;
+      int py = 3 + (tail % 2);
+      setCanvasPixel(px, py, true);
+    }
+
+    drawCanvas16();
+    delay(100);
+  }
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 22 - DIGITAL RAIN
+// =====================================================
+
+void animDigitalRain16() {
+  int drops[16];
+  for (int x = 0; x < 16; x++) drops[x] = random(-8, 0);
+
+  for (int frame = 0; frame < 55; frame++) {
+    clearCanvas16();
+
+    for (int x = 0; x < 16; x++) {
+      int y = drops[x];
+      for (int tail = 0; tail < 4; tail++) {
+        setCanvasPixel(x, y - tail, true);
+      }
+
+      drops[x]++;
+      if (drops[x] > 10) drops[x] = random(-8, 0);
+    }
+
+    drawCanvas16();
+    delay(100);
+  }
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 23 - SYNCHRONIZED FIREWORKS
+// BOTH MAX7219 DISPLAYS FIRE AT THE SAME TIME
+// =====================================================
+
+void animFireworks16() {
+
+  // Firework centers: one at the center of each 8x8 display
+  const int leftX  = 3;
+  const int leftY  = 3;
+  const int rightX = 11;
+  const int rightY = 3;
+
+  // Both displays show the same explosion frames together
+  for (int burst = 0; burst < 4; burst++) {
+
+    // EXPLOSION EXPANSION
+    for (int radius = 0; radius <= 4; radius++) {
+      clearCanvas16();
+
+      for (int a = 0; a < 16; a++) {
+        float angle = a * 0.3926991;  // 2*pi/16
+
+        // LEFT DISPLAY FIREWORK
+        int lx = leftX + (int)round(cos(angle) * radius);
+        int ly = leftY + (int)round(sin(angle) * radius);
+        setCanvasPixel(lx, ly, true);
+
+        // RIGHT DISPLAY FIREWORK - SAME FRAME
+        int rx = rightX + (int)round(cos(angle) * radius);
+        int ry = rightY + (int)round(sin(angle) * radius);
+        setCanvasPixel(rx, ry, true);
+      }
+
+      // Bright center on both displays
+      setCanvasPixel(leftX, leftY, true);
+      setCanvasPixel(rightX, rightY, true);
+
+      // Update both displays in the same animation frame
+      drawCanvas16();
+      delay(160);
+    }
+
+    // SIMULTANEOUS SPARKLE EFFECT ON BOTH DISPLAYS
+    for (int flash = 0; flash < 3; flash++) {
+      clearCanvas16();
+
+      for (int i = 0; i < 10; i++) {
+        int lx = leftX + random(-3, 4);
+        int ly = leftY + random(-3, 4);
+
+        int rx = rightX + random(-3, 4);
+        int ry = rightY + random(-3, 4);
+
+        setCanvasPixel(lx, ly, true);
+        setCanvasPixel(rx, ry, true);
+      }
+
+      drawCanvas16();
+      delay(120);
+    }
+
+    clearCanvasDisplay();
+    delay(150);
+  }
+
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 24 - CHECKERBOARD FLASH
+// =====================================================
+
+void animCheckerboard16() {
+  for (int repeat = 0; repeat < 5; repeat++) {
+    for (int phase = 0; phase < 2; phase++) {
+      clearCanvas16();
+
+      for (int y = 0; y < 8; y++) {
+        for (int x = 0; x < 16; x++) {
+          if (((x + y + phase) % 2) == 0) {
+            setCanvasPixel(x, y, true);
+          }
+        }
+      }
+
+      drawCanvas16();
+      delay(220);
+    }
+  }
+
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 25 - SCANNER LEFT TO RIGHT AND BACK
+// =====================================================
+
+
+
+// =====================================================
+// ANIMATION 26 - FALLING SNOW
+// =====================================================
+
+void animSnow16() {
+  int sx[18], sy[18];
+
+  for (int i = 0; i < 18; i++) {
+    sx[i] = random(0, 16);
+    sy[i] = random(-8, 8);
+  }
+
+  for (int frame = 0; frame < 55; frame++) {
+    clearCanvas16();
+
+    for (int i = 0; i < 18; i++) {
+      setCanvasPixel(sx[i], sy[i], true);
+      sy[i]++;
+
+      if (sy[i] > 7) {
+        sy[i] = random(-5, 0);
+        sx[i] = random(0, 16);
+      }
+    }
+
+    drawCanvas16();
+    delay(110);
+  }
+
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 27 - CENTER DIAMOND EXPANSION
+// =====================================================
+
+void animCenterDiamond16() {
+  for (int radius = 0; radius <= 8; radius++) {
+    clearCanvas16();
+
+    for (int x = 0; x < 16; x++) {
+      for (int y = 0; y < 8; y++) {
+        int distance = abs(x - 7) + abs(y - 3);
+        if (distance == radius) setCanvasPixel(x, y, true);
+      }
+    }
+
+    drawCanvas16();
+    delay(180);
+  }
+
+  for (int radius = 8; radius >= 0; radius--) {
+    clearCanvas16();
+
+    for (int x = 0; x < 16; x++) {
+      for (int y = 0; y < 8; y++) {
+        int distance = abs(x - 7) + abs(y - 3);
+        if (distance == radius) setCanvasPixel(x, y, true);
+      }
+    }
+
+    drawCanvas16();
+    delay(140);
+  }
+
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 28 - TWO-SIDE ENERGY PULSE
+// =====================================================
+
+void animEnergyPulse16() {
+  for (int radius = 0; radius <= 8; radius++) {
+    clearCanvas16();
+
+    for (int y = 0; y < 8; y++) {
+      for (int x = 0; x < 16; x++) {
+        int leftDistance = abs(x - 1) + abs(y - 3);
+        int rightDistance = abs(x - 14) + abs(y - 3);
+
+        if (leftDistance == radius || rightDistance == radius) {
+          setCanvasPixel(x, y, true);
+        }
+      }
+    }
+
+    drawCanvas16();
+    delay(150);
+  }
+
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 29 - RANDOM SPARKS
+// =====================================================
+
+void animRandomSparks16() {
+  for (int frame = 0; frame < 45; frame++) {
+    clearCanvas16();
+
+    for (int i = 0; i < 22; i++) {
+      int x = random(0, 16);
+      int y = random(0, 8);
+      setCanvasPixel(x, y, true);
+    }
+
+    drawCanvas16();
+    delay(100);
+  }
+
+  clearCanvasDisplay();
+}
+
+// =====================================================
+// ANIMATION 30 - BORDER LIGHT RUNNER
+// =====================================================
+
+
+
+// =====================================================
+// SETUP
+// =====================================================
+
+void setup() {
+  pinMode(DIN_PIN, OUTPUT);
+  pinMode(CLK_PIN, OUTPUT);
+  pinMode(CS_PIN, OUTPUT);
+
+  digitalWrite(CS_PIN, HIGH);
+  digitalWrite(CLK_PIN, LOW);
+
+  sendCommand(0x0F, 0x00);
+  sendCommand(0x0C, 0x01);
+  sendCommand(0x0B, 0x07);
+  sendCommand(0x09, 0x00);
+  sendCommand(0x0A, 0x08);
+
+  randomSeed(analogRead(A0));
+
+  clearAll();
+}
+
+
+void loop() {
+  animEye();                    // 1 - Open Eye
+  delay(100);  // 100 ms gap before next animation
+  animExpand();                 // 2 - Expanding Circle
+  delay(100);  // 100 ms gap before next animation
+  animLayers();                 // 3 - Concentric Rings
+  delay(100);  // 100 ms gap before next animation
+  animRotateOuterIn();          // 4 - Rotating Rings Outer-In
+  delay(100);  // 100 ms gap before next animation
+  animRotateCenterOut();        // 5 - Rotating Rings Center-Out
+  delay(100);  // 100 ms gap before next animation
+  animHeart();                  // 6 - Heart
+  delay(100);  // 100 ms gap before next animation
+  animHeartPulse();             // 7 - Heart Pulse
+  delay(100);  // 100 ms gap before next animation
+  animStar();                   // 8 - Star Twinkle
+  delay(100);  // 100 ms gap before next animation
+  animDiamond();                // 9 - Diamond
+  delay(100);  // 100 ms gap before next animation
+  animCross();                  // 10 - Cross
+  delay(100);  // 100 ms gap before next animation
+  animLoading();                // 11 - Loading Bar
+  delay(100);  // 100 ms gap before next animation
+  animBottomStack();            // 12 - Zigzag Block Stacking
+  delay(100);  // 100 ms gap before next animation
+  animBlockFill();              // 13 - Full Block Fill & Clear
+  delay(100);  // 100 ms gap before next animation
+  animDropGame();               // 14 - Single Drop Game
+  delay(100);  // 100 ms gap before next animation
+  animSnakeGame();              // 15 - Snake Game
+  delay(100);  // 100 ms gap before next animation
+  animMultiDropGame();          // 16 - Multi Block Drop
+  delay(100);  // 100 ms gap before next animation
+  animHeartToHeart();           // 18 - Heart-to-Heart Dot Transfer
+  delay(100);  // 100 ms gap before next animation
+  animWaveFlow();               // 19 - Wave Flow
+  delay(100);  // 100 ms gap before next animation
+  animComet16();                // 21 - Comet / Meteor
+  delay(100);  // 100 ms gap before next animation
+  animDigitalRain16();          // 22 - Digital Rain
+  delay(100);  // 100 ms gap before next animation
+  animFireworks16();            // 23 - Synchronized Fireworks
+  delay(100);  // 100 ms gap before next animation
+  animCheckerboard16();         // 24 - Checkerboard
+  delay(100);  // 100 ms gap before next animation
+  animSnow16();                 // 26 - Falling Snow
+  delay(100);  // 100 ms gap before next animation
+  animCenterDiamond16();        // 27 - Center Diamond
+  delay(100);  // 100 ms gap before next animation
+  animEnergyPulse16();          // 28 - Energy Pulse
+  delay(100);  // 100 ms gap before next animation
+  animRandomSparks16();         // 29 - Random Sparks
+  delay(100);  // 100 ms gap before next animation
+}
